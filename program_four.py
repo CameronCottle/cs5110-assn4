@@ -1,0 +1,221 @@
+from typing import List, Tuple
+
+Matrix = List[List[int]]
+
+def best_rows_by_col(A: Matrix) -> List[List[int]]:
+    """For each column j, return the list of row indices that maximize A[i][j]."""
+    n, m = len(A), len(A[0])
+    out = []
+    for j in range(m):
+        col_vals = [A[i][j] for i in range(n)]
+        mx = max(col_vals)
+        out.append([i for i, v in enumerate(col_vals) if v == mx])
+    return out
+
+def best_cols_by_row(B: Matrix) -> List[List[int]]:
+    """For each row i, return the list of column indices that maximize B[i][j]."""
+    n, m = len(B), len(B[0])
+    out = []
+    for i in range(n):
+        row_vals = B[i]
+        mx = max(row_vals)
+        out.append([j for j, v in enumerate(row_vals) if v == mx])
+    return out
+
+def strong_row_dominance(A: Matrix) -> List[Tuple[int, int]]:
+    """Return pairs (i, k) meaning row i is strictly dominated by row k."""
+    n, m = len(A), len(A[0])
+    dom = []
+    for i in range(n):
+        for k in range(n):
+            if i == k: 
+                continue
+            if all(A[i][j] < A[k][j] for j in range(m)):
+                dom.append((i, k))
+    return dom
+
+def strong_col_dominance(B: Matrix) -> List[Tuple[int, int]]:
+    """Return pairs (j, k) meaning column j is strictly dominated by column k."""
+    n, m = len(B), len(B[0])
+    dom = []
+    for j in range(m):
+        for k in range(m):
+            if j == k:
+                continue
+            if all(B[i][j] < B[i][k] for i in range(n)):
+                dom.append((j, k))
+    return dom
+
+def weak_row_dominance(A: Matrix) -> List[Tuple[int, int]]:
+    """Return pairs (i, k) meaning row i is weakly dominated by row k."""
+    n, m = len(A), len(A[0])
+    dom = []
+    for i in range(n):
+        for k in range(n):
+            if i == k:
+                continue
+            if all(A[i][j] <= A[k][j] for j in range(m)) and any(A[i][j] < A[k][j] for j in range(m)):
+                dom.append((i, k))
+    return dom
+
+def weak_col_dominance(B: Matrix) -> List[Tuple[int, int]]:
+    """Return pairs (j, k) meaning column j is weakly dominated by column k."""
+    n, m = len(B), len(B[0])
+    dom = []
+    for j in range(m):
+        for k in range(m):
+            if j == k:
+                continue
+            if all(B[i][j] <= B[i][k] for i in range(n)) and any(B[i][j] < B[i][k] for i in range(n)):
+                dom.append((j, k))
+    return dom
+
+def pure_nash(A: Matrix, B: Matrix) -> List[Tuple[int, int]]:
+    """All (i, j) where row i is a best response to column j and column j is a best response to row i."""
+    n, m = len(A), len(A[0])
+    br_rows = best_rows_by_col(A)   # for each j, rows that max A[:,j]
+    br_cols = best_cols_by_row(B)   # for each i, cols that max B[i,:]
+    nash = []
+    for i in range(n):
+        for j in range(m):
+            if i in br_rows[j] and j in br_cols[i]:
+                nash.append((i, j))
+    return nash
+
+def pareto_optimal(A: Matrix, B: Matrix) -> List[Tuple[int, int]]:
+    """Outcomes not Pareto-dominated by any other outcome."""
+    n, m = len(A), len(A[0])
+    pos = []
+    for i in range(n):
+        for j in range(m):
+            ai, bj = A[i][j], B[i][j]
+            dominated = False
+            for p in range(n):
+                for q in range(m):
+                    if (A[p][q] >= ai and B[p][q] >= bj) and (A[p][q] > ai or B[p][q] > bj):
+                        dominated = True
+                        break
+                if dominated:
+                    break
+            if not dominated:
+                pos.append((i, j))
+    return pos
+
+def maximin_row(A: Matrix) -> Tuple[int, int]:
+    """Row index i that maximizes min_j A[i][j], and the value."""
+    best_i, best_val = -1, None
+    for i, row in enumerate(A):
+        val = min(row)
+        if best_val is None or val > best_val:
+            best_val = val
+            best_i = i
+    return best_i, best_val
+
+def maximin_col(B: Matrix) -> Tuple[int, int]:
+    """Column index j that maximizes min_i B[i][j], and the value."""
+    n, m = len(B), len(B[0])
+    best_j, best_val = -1, None
+    for j in range(m):
+        val = min(B[i][j] for i in range(n))
+        if best_val is None or val > best_val:
+            best_val = val
+            best_j = j
+    return best_j, best_val
+
+def pure_minimax_regret_row(A: Matrix) -> Tuple[int, int]:
+    """
+    Pure strategy that minimizes worst-case (max over columns) regret for the row player.
+    Regret(i, j) = (max over rows r of A[r][j]) - A[i][j].
+    Returns (row_index, worst_regret).
+    """
+    n, m = len(A), len(A[0])
+    best_by_col = [max(A[r][j] for r in range(n)) for j in range(m)]
+    best_i, best_worst = -1, None
+    for i in range(n):
+        worst = max(best_by_col[j] - A[i][j] for j in range(m))
+        if best_worst is None or worst < best_worst:
+            best_worst = worst
+            best_i = i
+    return best_i, best_worst
+
+def pure_minimax_regret_col(B: Matrix) -> Tuple[int, int]:
+    """
+    Pure strategy that minimizes worst-case (max over rows) regret for the column player.
+    Regret(i, j) = (max over columns c of B[i][c]) - B[i][j].
+    Returns (col_index, worst_regret).
+    """
+    n, m = len(B), len(B[0])
+    best_by_row = [max(B[i]) for i in range(n)]
+    best_j, best_worst = -1, None
+    for j in range(m):
+        worst = max(best_by_row[i] - B[i][j] for i in range(n))
+        if best_worst is None or worst < best_worst:
+            best_worst = worst
+            best_j = j
+    return best_j, best_worst
+
+def mixed_minimax_regret_rows_2xM(A: Matrix, steps: int = 1000) -> Tuple[float, float, List[float]]:
+    """
+    Very simple mixed minimax regret for the row player when there are exactly 2 rows.
+    We grid-search p in [0,1] for mixing on row0 (row1 gets 1-p).
+    Returns (p_best, worst_regret, regret_vector_at_p).
+    """
+    assert len(A) == 2, "This simple helper assumes 2 rows."
+    m = len(A[0])
+    best_by_col = [max(A[0][j], A[1][j]) for j in range(m)]
+    p_best, best_worst, best_vec = 0.0, None, None
+    for t in range(steps + 1):
+        p = t / steps  # prob(row0)
+        regrets = []
+        for j in range(m):
+            exp = p * A[0][j] + (1 - p) * A[1][j]
+            regrets.append(best_by_col[j] - exp)
+        worst = max(regrets)
+        if best_worst is None or worst < best_worst:
+            best_worst, p_best, best_vec = worst, p, regrets
+    return p_best, best_worst, best_vec
+
+# ---- Use the helpers on your prog4a.txt data ----
+
+A = [
+    [4,  4, -1, -1],
+    [0,  3,  0,  3],
+]
+B = [
+    [3,  3, -1, -1],
+    [0,  4,  0,  4],
+]
+
+print("A (row payoffs):", A)
+print("B (col payoffs):", B)
+print()
+
+print("1) Strongly dominated rows:", strong_row_dominance(A))
+print("   Strongly dominated cols:", strong_col_dominance(B))
+print()
+
+print("2) Weakly dominated rows:", weak_row_dominance(A))
+print("   Weakly dominated cols:", weak_col_dominance(B))
+print("   (Note: col 2 is strictly dominated by col 1 here, and col 0/3 are weakly dominated by col 1.)")
+print()
+
+print("3) Pure-strategy Nash equilibria:", pure_nash(A, B))
+print()
+
+print("4) Pareto-optimal outcomes:", pareto_optimal(A, B))
+print()
+
+ri, r_val = maximin_row(A)
+cj, c_val = maximin_col(B)
+print(f"5) Row maximin: row {ri} with value {r_val}")
+print(f"   Col maximin: col {cj} with value {c_val}")
+print()
+
+r_pure, r_pure_worst = pure_minimax_regret_row(A)
+c_pure, c_pure_worst = pure_minimax_regret_col(B)
+print(f"6) Row pure minimax-regret: row {r_pure} (worst regret = {r_pure_worst})")
+print(f"   Col pure minimax-regret: col {c_pure} (worst regret = {c_pure_worst})")
+
+# Optional: a tiny mixed minimax-regret for the row player (2-row special case)
+p_best, worst_reg, vec = mixed_minimax_regret_rows_2xM(A)
+print(f"   Row mixed minimax-regret (2xM helper): p(row0)={p_best:.3f}, worst regret={worst_reg:.1f}, regrets={['%.1f'%v for v in vec]}")
