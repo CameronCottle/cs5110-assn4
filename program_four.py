@@ -1,8 +1,18 @@
+from simulator import (
+    simulate_repeated_play,
+    row_tit_for_tat_2x2, col_tit_for_tat_2x2,
+    row_always_defect_2x2, col_always_defect_2x2,
+     row_grim_trigger_2x2, col_grim_trigger_2x2,
+    row_win_stay_lose_shift, col_win_stay_lose_shift,
+    row_random, col_random
+)
+
+# function to parse the file and return a 2D array containing the normal form table
 def get_nf_table_from_file(filename):
     with open(filename, "r", encoding="utf-8") as f:
         text = f.read()
 
-    # gather numeric tokens (ints/floats), ignore blank lines
+    # ignore blank lines
     numbers = []
     for line in text.splitlines():
         line = line.strip()
@@ -19,7 +29,7 @@ def get_nf_table_from_file(filename):
     flatA = numbers[2 : 2 + need]
     flatB = numbers[2 + need : 2 + 2*need]
 
-    # build 2D payoff table: each cell is (A[i][j], B[i][j])
+    # build 2D table
     table = []
     for i in range(rows):
         row_pairs = []
@@ -141,136 +151,168 @@ def pareto_optimal(nf_table):
 
     return pareto_cells
 
-A = get_nf_table_from_file("prog4A.txt")
+def maximin_row(nf_table):
+    bestRow = -1
+    bestValue = None
+    for r, row in enumerate(nf_table):
+        minRow = float("inf")
+        for cell in row:
+            x = float(cell[0])
+            if x < minRow:
+                minRow = x
 
-print("1) Strongly dominated rows:", strongly_dominated_rows(A))
-print("   Strongly dominated cols:", strongly_dominated_columns(A))
+        if bestValue is None or minRow > bestValue:
+            bestValue = minRow
+            bestRow = r
+    return bestRow, float(bestValue)
 
-print("2) Weakly dominated rows:", weakly_dominated_rows(A))
-print("   Weakly dominated cols:", weakly_dominated_columns(A))
+def maximin_col(nf_table):
+    bestCol = -1
+    bestValue = None
 
-print("3) Pure-strategy Nash equilibria:", pure_nash(A))
+    numRows = len(nf_table)
+    numCols = len(nf_table[0])
 
-print("4) Pareto optimal:", pareto_optimal(A))
+    for c in range(numCols):
+        minCol = float("inf")
+        for r in range(numRows):
+            y = float(nf_table[r][c][1])  # (A,B) -> take B for column player
+            if y < minCol:
+                minCol = y
 
-print("Cell (1,1):", A[1][1])  # expect (3, 4)
-print("Cell (1,3):", A[1][3])  # expect (3, 4)
+        if bestValue is None or minCol > bestValue:
+            bestValue = minCol
+            bestCol = c
 
-# def maximin_row(A: Matrix) -> Tuple[int, int]:
-#     """Row index i that maximizes min_j A[i][j], and the value."""
-#     best_i, best_val = -1, None
-#     for i, row in enumerate(A):
-#         val = min(row)
-#         if best_val is None or val > best_val:
-#             best_val = val
-#             best_i = i
-#     return best_i, best_val
+    return bestCol, float(bestValue)
 
-# def maximin_col(B: Matrix) -> Tuple[int, int]:
-#     """Column index j that maximizes min_i B[i][j], and the value."""
-#     n, m = len(B), len(B[0])
-#     best_j, best_val = -1, None
-#     for j in range(m):
-#         val = min(B[i][j] for i in range(n))
-#         if best_val is None or val > best_val:
-#             best_val = val
-#             best_j = j
-#     return best_j, best_val
+def process_and_report(input_name="(unknown)", run_repeated=True):
+    nf_table = get_nf_table_from_file(input_name)
 
-# def pure_minimax_regret_row(A: Matrix) -> Tuple[int, int]:
-#     """
-#     Pure strategy that minimizes worst-case (max over columns) regret for the row player.
-#     Regret(i, j) = (max over rows r of A[r][j]) - A[i][j].
-#     Returns (row_index, worst_regret).
-#     """
-#     n, m = len(A), len(A[0])
-#     best_by_col = [max(A[r][j] for r in range(n)) for j in range(m)]
-#     best_i, best_worst = -1, None
-#     for i in range(n):
-#         worst = max(best_by_col[j] - A[i][j] for j in range(m))
-#         if best_worst is None or worst < best_worst:
-#             best_worst = worst
-#             best_i = i
-#     return best_i, best_worst
+    # Numeric labels: rows 1..n, cols 1..m
+    rows = len(nf_table)
+    cols = len(nf_table[0])
+    row_labels = [str(i+1) for i in range(rows)]
+    col_labels = [str(j+1) for j in range(cols)]
 
-# def pure_minimax_regret_col(B: Matrix) -> Tuple[int, int]:
-#     """
-#     Pure strategy that minimizes worst-case (max over rows) regret for the column player.
-#     Regret(i, j) = (max over columns c of B[i][c]) - B[i][j].
-#     Returns (col_index, worst_regret).
-#     """
-#     n, m = len(B), len(B[0])
-#     best_by_row = [max(B[i]) for i in range(n)]
-#     best_j, best_worst = -1, None
-#     for j in range(m):
-#         worst = max(best_by_row[i] - B[i][j] for i in range(n))
-#         if best_worst is None or worst < best_worst:
-#             best_worst = worst
-#             best_j = j
-#     return best_j, best_worst
+    print(f"Input file used: {input_name}\n")
 
-# def mixed_minimax_regret_rows_2xM(A: Matrix, steps: int = 1000) -> Tuple[float, float, List[float]]:
-#     """
-#     Very simple mixed minimax regret for the row player when there are exactly 2 rows.
-#     We grid-search p in [0,1] for mixing on row0 (row1 gets 1-p).
-#     Returns (p_best, worst_regret, regret_vector_at_p).
-#     """
-#     assert len(A) == 2, "This simple helper assumes 2 rows."
-#     m = len(A[0])
-#     best_by_col = [max(A[0][j], A[1][j]) for j in range(m)]
-#     p_best, best_worst, best_vec = 0.0, None, None
-#     for t in range(steps + 1):
-#         p = t / steps  # prob(row0)
-#         regrets = []
-#         for j in range(m):
-#             exp = p * A[0][j] + (1 - p) * A[1][j]
-#             regrets.append(best_by_col[j] - exp)
-#         worst = max(regrets)
-#         if best_worst is None or worst < best_worst:
-#             best_worst, p_best, best_vec = worst, p, regrets
-#     return p_best, best_worst, best_vec
+    # Strongly Dominated
+    s_cols_pairs = strongly_dominated_columns(nf_table)  # [(j,k)]
+    s_rows_pairs = strongly_dominated_rows(nf_table)     # [(i,k)]
+    s_cols_removed = sorted({j for (j, _) in s_cols_pairs})
+    s_rows_removed = sorted({i for (i, _) in s_rows_pairs})
 
-# # ---- Use the helpers on your prog4a.txt data ----
+    print("Strongly Dominated Strategies:")
+    if s_cols_removed:
+        print("Remove column " + ",".join(col_labels[j] for j in s_cols_removed) + ".")
+    elif s_rows_removed:
+        print("Remove row " + ",".join(row_labels[i] for i in s_rows_removed) + ".")
+    else:
+        print("None.")
 
-# A = [
-#     [4,  4, -1, -1],
-#     [0,  3,  0,  3],
-# ]
-# B = [
-#     [3,  3, -1, -1],
-#     [0,  4,  0,  4],
-# ]
+    # --- Weakly Dominated Strategies (explicit rows/columns) ---
+    w_cols_pairs = weakly_dominated_columns(nf_table)
+    w_rows_pairs = weakly_dominated_rows(nf_table)
+    w_cols_removed = sorted({j for (j, _) in w_cols_pairs})
 
-# print("A (row payoffs):", A)
-# print("B (col payoffs):", B)
-# print()
+    print("Weakly Dominated Strategies:")
+    if w_cols_removed:
+        noun = "column" if len(w_cols_removed) == 1 else "columns"
+        print("Eliminate " + noun + " " + ",".join(col_labels[j] for j in w_cols_removed))
 
-# print("1) Strongly dominated rows:", strong_row_dominance(A))
-# print("   Strongly dominated cols:", strong_col_dominance(B))
-# print()
+        # reduce columns and check if any row becomes weakly dominated now
+        kept_cols = [j for j in range(cols) if j not in w_cols_removed]
+        if kept_cols:
+            reduced = [[nf_table[i][j] for j in kept_cols] for i in range(rows)]
+            w_rows_pairs_reduced = weakly_dominated_rows(reduced)
+            w_rows_removed_reduced = sorted({i for (i, _) in w_rows_pairs_reduced})
+            if w_rows_removed_reduced:
+                noun2 = "row" if len(w_rows_removed_reduced) == 1 else "rows"
+                print("Now can eliminate " + noun2 + " " + ",".join(row_labels[i] for i in w_rows_removed_reduced))
+    elif w_rows_pairs:
+        w_rows_removed = sorted({i for (i, _) in w_rows_pairs})
+        noun = "row" if len(w_rows_removed) == 1 else "rows"
+        print("Eliminate " + noun + " " + ",".join(row_labels[i] for i in w_rows_removed))
+    else:
+        print("None.")
 
-# print("2) Weakly dominated rows:", weak_row_dominance(A))
-# print("   Weakly dominated cols:", weak_col_dominance(B))
-# print("   (Note: col 2 is strictly dominated by col 1 here, and col 0/3 are weakly dominated by col 1.)")
-# print()
 
-# print("3) Pure-strategy Nash equilibria:", pure_nash(A, B))
-# print()
+    # Pure Strategy Equilibria
+    psne = pure_nash(nf_table)
+    psne_names = ", ".join(f"{row_labels[i]}{col_labels[j]}" for (i, j) in psne) if psne else "None"
+    print("Pure Strategy Equilibria: " + psne_names)
 
-# print("4) Pareto-optimal outcomes:", pareto_optimal(A, B))
-# print()
+    # Pareto Optimal
+    po = pareto_optimal(nf_table)
+    po_names = ", ".join(f"{row_labels[i]}{col_labels[j]}" for (i, j) in po) if po else "None"
+    print("Pareto Optimal: " + po_names)
 
-# ri, r_val = maximin_row(A)
-# cj, c_val = maximin_col(B)
-# print(f"5) Row maximin: row {ri} with value {r_val}")
-# print(f"   Col maximin: col {cj} with value {c_val}")
-# print()
+    # Minmax (only if you have minimax_row/minimax_col defined)
+    try:
+        r_minmax = minimax_row(nf_table)
+        c_minmax = minimax_col(nf_table)
+        r_choice = r_minmax[0] if isinstance(r_minmax, tuple) else r_minmax
+        c_choice = c_minmax[0] if isinstance(c_minmax, tuple) else c_minmax
+        print("Minmax Strategy: Row Player Choose " + row_labels[r_choice])
+        print("Column Player Choose " + col_labels[c_choice])
+    except NameError:
+        pass
+    except Exception:
+        pass
 
-# r_pure, r_pure_worst = pure_minimax_regret_row(A)
-# c_pure, c_pure_worst = pure_minimax_regret_col(B)
-# print(f"6) Row pure minimax-regret: row {r_pure} (worst regret = {r_pure_worst})")
-# print(f"   Col pure minimax-regret: col {c_pure} (worst regret = {c_pure_worst})")
+    # Maximin
+    ri, r_val = maximin_row(nf_table)
+    cj, c_val = maximin_col(nf_table)
+    print("Maximin Strategy: Row Player choose " + row_labels[ri])
+    print("Column Player Choose " + col_labels[cj])
 
-# # Optional: a tiny mixed minimax-regret for the row player (2-row special case)
-# p_best, worst_reg, vec = mixed_minimax_regret_rows_2xM(A)
-# print(f"   Row mixed minimax-regret (2xM helper): p(row0)={p_best:.3f}, worst regret={worst_reg:.1f}, regrets={['%.1f'%v for v in vec]}")
+    # Repeated Play (hard-coded demos; assumes 2x2 if enabled)
+    if run_repeated:
+        if rows == 2 and cols == 2:
+            print("\n******Repeated Play******")
+            ROUNDS = 100
+            SEED_BASE = 1000  # reproducible but distinct seeds
+
+            # strategy registries (row/col versions)
+            ROW_STRATS = {
+                "TFT": row_tit_for_tat_2x2,
+                "Grim": row_grim_trigger_2x2,
+                "WSLS": row_win_stay_lose_shift,
+                "Always-Defect": row_always_defect_2x2,
+                "Random": row_random,
+            }
+            COL_STRATS = {
+                "TFT": col_tit_for_tat_2x2,
+                "Grim": col_grim_trigger_2x2,
+                "WSLS": col_win_stay_lose_shift,
+                "Always-Defect": col_always_defect_2x2,
+                "Random": col_random,
+            }
+
+            match_id = 0
+            for r_name, r_fn in ROW_STRATS.items():
+                for c_name, c_fn in COL_STRATS.items():
+                    simulate_repeated_play(
+                        nf_table,
+                        row_strategy=r_fn,
+                        col_strategy=c_fn,
+                        rounds=ROUNDS,
+                        seed=SEED_BASE + match_id,
+                        label=f"{r_name} (row) vs {c_name} (col)"
+                    )
+                    match_id += 1
+        else:
+            print("\nRepeated Play: (skipped — hard-coded strategies assume a 2×2 game)")
+
+
+
+
+process_and_report(input_name="prog4A.txt", run_repeated=False)
+print("=========================================================")
+process_and_report(input_name="prog4B.txt", run_repeated=False)
+print("=========================================================")
+process_and_report(input_name="prog4C.txt", run_repeated=False)
+print("=========================================================")
+process_and_report(input_name="prog4D.txt", run_repeated=True)
+
