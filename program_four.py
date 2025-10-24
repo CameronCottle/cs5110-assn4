@@ -118,6 +118,29 @@ def pure_nash(nf_table):
                 nash.append((i, j))
     return nash
 
+# return all (i, j) that are NOT Pareto-dominated by any other (p, q).
+# (p, q) Pareto-dominates (i, j) iff:
+# A[p,q] >= A[i,j] AND B[p,q] >= B[i,j], with at least one strict.
+def pareto_optimal(nf_table):
+    pts = []
+    for r in range(len(nf_table)):
+        for c in range(len(nf_table[0])):
+            row_payoff, col_payoff = nf_table[r][c]
+            row_payoff = float(row_payoff)
+            col_payoff = float(col_payoff)
+            pts.append((r, c, row_payoff, col_payoff))
+
+    pareto_cells = []
+    best_col_so_far = -999
+
+    for r, c, row_payoff, col_payoff in pts:
+        if col_payoff >= best_col_so_far:
+            pareto_cells.append((r, c))
+            if col_payoff > best_col_so_far:
+                best_col_so_far = col_payoff
+
+    return pareto_cells
+
 A = get_nf_table_from_file("prog4A.txt")
 
 print("1) Strongly dominated rows:", strongly_dominated_rows(A))
@@ -128,24 +151,10 @@ print("   Weakly dominated cols:", weakly_dominated_columns(A))
 
 print("3) Pure-strategy Nash equilibria:", pure_nash(A))
 
-# def pareto_optimal(A: Matrix, B: Matrix) -> List[Tuple[int, int]]:
-#     """Outcomes not Pareto-dominated by any other outcome."""
-#     n, m = len(A), len(A[0])
-#     pos = []
-#     for i in range(n):
-#         for j in range(m):
-#             ai, bj = A[i][j], B[i][j]
-#             dominated = False
-#             for p in range(n):
-#                 for q in range(m):
-#                     if (A[p][q] >= ai and B[p][q] >= bj) and (A[p][q] > ai or B[p][q] > bj):
-#                         dominated = True
-#                         break
-#                 if dominated:
-#                     break
-#             if not dominated:
-#                 pos.append((i, j))
-#     return pos
+print("4) Pareto optimal:", pareto_optimal(A))
+
+print("Cell (1,1):", A[1][1])  # expect (3, 4)
+print("Cell (1,3):", A[1][3])  # expect (3, 4)
 
 # def maximin_row(A: Matrix) -> Tuple[int, int]:
 #     """Row index i that maximizes min_j A[i][j], and the value."""
